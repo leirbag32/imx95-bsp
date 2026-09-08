@@ -1,0 +1,9 @@
+#!/bin/sh
+export XDG_RUNTIME_DIR=/run/user/0
+mkdir -p $XDG_RUNTIME_DIR && chmod 0700 $XDG_RUNTIME_DIR
+echo on > /sys/class/drm/card0-HDMI-A-1/status
+exec weston --config=/etc/weston-rdp/weston.ini --backend=drm,rdp --renderer=gl \
+  --width=1280 --height=720 --port=3389 \
+  --rdp-tls-cert=/etc/weston-rdp/tls.crt \
+  --rdp-tls-key=/etc/weston-rdp/tls.key \
+  --socket=wayland-1 --continue-without-input --debug

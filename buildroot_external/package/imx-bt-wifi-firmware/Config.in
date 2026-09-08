@@ -1,0 +1,48 @@
+config BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE
+	bool "imx-bt-wifi-firmware"
+	depends on !BR2_PACKAGE_NXP_BT_WIFI_FIRMWARE
+	help
+	  Firmware for NXP Wi-Fi / Bluetooth modules, from the NXP
+	  i.MX tree (LF6.18.20_2.0.0 release), matching the
+	  imx-mwifiex driver. Installed to /lib/firmware/nxp/, with
+	  the driver parameter file wifi_mod_para.conf.
+
+	  Select the firmware of the module on the board ("lspci -nn"
+	  for PCIe modules). On the i.MX95 19x19 EVK, the M.2 Wi-Fi
+	  slot is connected to PCIe.
+
+	  https://github.com/nxp-imx/imx-firmware
+
+if BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE
+
+config BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_AW693_PCIE
+	bool "AW693 (PCIe)"
+
+config BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_AW693_SD
+	bool "AW693 (SDIO)"
+
+config BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_9098_PCIE
+	bool "88W9098 (PCIe)"
+
+config BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_9098_SD
+	bool "88W9098 (SDIO)"
+
+config BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_8987_SD
+	bool "88W8987 (SDIO)"
+
+config BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_IW416_SD
+	bool "IW416 (SDIO)"
+
+config BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_IW610_SD
+	bool "IW610 (SDIO)"
+
+config BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_IW610_USB
+	bool "IW610 (USB)"
+
+config BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_IW612_SD
+	bool "IW612 (SDIO)"
+
+endif
+
+comment "imx-bt-wifi-firmware conflicts with the nxp-bt-wifi-firmware package"
+	depends on BR2_PACKAGE_NXP_BT_WIFI_FIRMWARE

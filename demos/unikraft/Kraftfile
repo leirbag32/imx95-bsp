@@ -1,0 +1,8 @@
+spec: v0.6
+name: helloworld
+
+unikraft:
+  source: ../../unikraft
+
+targets:
+  - xen/arm64

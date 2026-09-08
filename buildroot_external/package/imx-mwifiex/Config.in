@@ -1,0 +1,17 @@
+config BR2_PACKAGE_IMX_MWIFIEX
+	bool "imx-mwifiex"
+	depends on BR2_LINUX_KERNEL
+	depends on !BR2_PACKAGE_NXP_MWIFIEX
+	help
+	  NXP Wi-Fi driver (moal.ko, mlan.ko) from the NXP i.MX tree
+	  (LF6.18.20_2.0.0 release), for 6.18 kernels.
+
+	  The firmware comes from the imx-bt-wifi-firmware package.
+
+	  https://github.com/nxp-imx/mwifiex
+
+comment "imx-mwifiex needs a Linux kernel to be built"
+	depends on !BR2_LINUX_KERNEL
+
+comment "imx-mwifiex conflicts with the nxp-mwifiex package"
+	depends on BR2_PACKAGE_NXP_MWIFIEX

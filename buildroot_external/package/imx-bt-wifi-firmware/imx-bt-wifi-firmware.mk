@@ -1,0 +1,35 @@
+################################################################################
+#
+# imx-bt-wifi-firmware
+#
+################################################################################
+
+# NXP i.MX Wi-Fi / Bluetooth firmware, tag lf-6.18.20-2.0.0
+IMX_BT_WIFI_FIRMWARE_VERSION = cc78ca8b1ee28ff741bcc160246f61b008f6c89f
+IMX_BT_WIFI_FIRMWARE_SITE = https://github.com/nxp-imx/imx-firmware.git
+IMX_BT_WIFI_FIRMWARE_SITE_METHOD = git
+IMX_BT_WIFI_FIRMWARE_LICENSE = NXP Software License Agreement
+IMX_BT_WIFI_FIRMWARE_LICENSE_FILES = LICENSE.txt
+IMX_BT_WIFI_FIRMWARE_REDISTRIBUTE = NO
+
+IMX_BT_WIFI_FIRMWARE_DIRS_$(BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_AW693_PCIE) += FwImage_AW693_PCIE
+IMX_BT_WIFI_FIRMWARE_DIRS_$(BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_AW693_SD) += FwImage_AW693_SD
+IMX_BT_WIFI_FIRMWARE_DIRS_$(BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_9098_PCIE) += FwImage_9098_PCIE
+IMX_BT_WIFI_FIRMWARE_DIRS_$(BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_9098_SD) += FwImage_9098_SD
+IMX_BT_WIFI_FIRMWARE_DIRS_$(BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_8987_SD) += FwImage_8987_SD
+IMX_BT_WIFI_FIRMWARE_DIRS_$(BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_IW416_SD) += FwImage_IW416_SD
+IMX_BT_WIFI_FIRMWARE_DIRS_$(BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_IW610_SD) += FwImage_IW610_SD
+IMX_BT_WIFI_FIRMWARE_DIRS_$(BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_IW610_USB) += FwImage_IW610_USB
+IMX_BT_WIFI_FIRMWARE_DIRS_$(BR2_PACKAGE_IMX_BT_WIFI_FIRMWARE_IW612_SD) += FwImage_IW612_SD
+
+define IMX_BT_WIFI_FIRMWARE_INSTALL_TARGET_CMDS
+	$(INSTALL) -m 0644 -D $(@D)/wifi_mod_para.conf \
+		$(TARGET_DIR)/lib/firmware/nxp/wifi_mod_para.conf
+	$(INSTALL) -m 0644 -D $(@D)/mfguart/helper_uart_3000000.bin \
+		$(TARGET_DIR)/lib/firmware/nxp/helper_uart_3000000.bin
+	$(foreach d,$(IMX_BT_WIFI_FIRMWARE_DIRS_y), \
+		$(INSTALL) -m 0644 -t $(TARGET_DIR)/lib/firmware/nxp/ $(@D)/$(d)/*
+	)
+endef
+
+$(eval $(generic-package))

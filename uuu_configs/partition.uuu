@@ -1,0 +1,9 @@
+uuu_version 1.5.0
+SDPS: boot -f flash.bin
+
+FB: ucmd setenv fastboot_dev mmc
+FB: ucmd setenv mmcdev ${emmc_dev}
+FB: ucmd mmc dev ${emmc_dev}
+FB: ucmd setenv partitions "name=rootfs,start=8MiB,size=12GiB;name=data,size=-"
+FB: ucmd gpt write mmc ${emmc_dev} ${partitions}
+FB: done

@@ -1,0 +1,24 @@
+[submodule "imx-oei"]
+	path = imx-oei
+	url = git@github.com:leirbag32/imx-oei.git
+[submodule "imx-atf"]
+	path = imx-atf
+	url = git@github.com:leirbag32/imx-atf.git
+[submodule "uboot-imx"]
+	path = uboot-imx
+	url = git@github.com:leirbag32/uboot-imx.git
+[submodule "threadx"]
+	path = threadx
+	url = git@github.com:leirbag32/threadx.git
+[submodule "buildroot"]
+	path = buildroot
+	url = git@github.com:leirbag32/buildroot.git
+[submodule "unikraft"]
+	path = unikraft
+	url = git@github.com:leirbag32/unikraft.git
+[submodule "imx-mkimage"]
+	path = imx-mkimage
+	url = git@github.com:leirbag32/imx-mkimage.git
+[submodule "imx-sm"]
+	path = imx-sm
+	url = git@github.com:leirbag32/imx-sm.git

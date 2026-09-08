@@ -1,0 +1,313 @@
+xen/arm: map host RAM sections into the guest
+
+Memory that a device places in the guest physical address space, such as the
+virtio-gpu blobs mapped into the hostmem BAR, is emulated MMIO under Xen: every
+access traps, and Xen on Arm can't emulate paired, SIMD or exclusive accesses.
+
+Implement arch_xen_set_memory() so that the host pages behind such sections are
+mapped into the guest's p2m. Needs a direct-mapped dom0, and the Xen patch that
+adds DPCI_ADD_MAPPING_HWDOM_RAM.
+
+Pages come from /proc/self/pagemap. VM_PFNMAP mappings (DRM GEM objects) show up
+there as holes, so those sections use the /dev/xen_pfn_lookup ioctl of the
+xen-pfn-lookup package.
+
+diff --git a/hw/arm/xen-stubs.c b/hw/arm/xen-stubs.c
+index 6a83043..e724bdb 100644
+--- a/hw/arm/xen-stubs.c
++++ b/hw/arm/xen-stubs.c
+@@ -10,6 +10,279 @@
+ #include "hw/hw.h"
+ #include "hw/xen/xen-hvm-common.h"
+ #include "hw/xen/arch_hvm.h"
++#include "hw/xen/xen_native.h"
++#include "qemu/error-report.h"
++#include "qemu/queue.h"
++#include "system/memory.h"
++#include "system/ramblock.h"
++
++#include <sys/ioctl.h>
++#include <sys/mman.h>
++
++/*
++ * Local Xen extension (see the matching Xen patch): maps pages of dom0's own
++ * RAM into the guest with cacheable attributes. Requires a direct-mapped
++ * dom0, so that dom0 PFNs are machine frames.
++ */
++#ifndef DPCI_ADD_MAPPING_HWDOM_RAM
++#define DPCI_ADD_MAPPING_HWDOM_RAM    2
++#define DPCI_REMOVE_MAPPING_HWDOM_RAM 3
++#endif
++
++/*
++ * Host memory placed in the guest physical address space by a device, such as
++ * virtio-gpu blobs mapped into the hostmem BAR (memory_region_init_ram_ptr()).
++ *
++ * Without a direct mapping, every guest access to such memory traps to Xen as
++ * emulated MMIO, and Xen on Arm cannot emulate paired, SIMD or exclusive
++ * accesses. Mapping the backing pages into the guest's p2m makes the accesses
++ * ordinary memory accesses.
++ */
++typedef struct XenArmHostRamMapping {
++    hwaddr gpa;
++    uint64_t npages;
++    uint64_t *mfns;
++    QLIST_ENTRY(XenArmHostRamMapping) next;
++} XenArmHostRamMapping;
++
++static QLIST_HEAD(, XenArmHostRamMapping) xen_arm_host_ram_mappings =
++    QLIST_HEAD_INITIALIZER(xen_arm_host_ram_mappings);
++
++static bool xen_arm_is_host_ram_section(MemoryRegionSection *section)
++{
++    MemoryRegion *mr = section->mr;
++
++    /* Guest RAM and ROMs are Xen-allocated; only external pointers qualify. */
++    return memory_region_is_ram(mr) && !memory_region_is_rom(mr) &&
++           mr->ram_block && (mr->ram_block->flags & RAM_PREALLOC);
++}
++
++/*
++ * Local dom0 kernel module (buildroot_external package xen-pfn-lookup).
++ * /proc/self/pagemap reports VM_PFNMAP mappings as holes, so DRM GEM mappings
++ * (panvk/panthor host-visible memory) need this ioctl instead. Keep in sync
++ * with xen_pfn_lookup.h.
++ */
++struct xen_pfn_lookup_translate {
++    uint64_t addr;
++    uint64_t npages;
++    uint64_t pfns;
++    uint64_t flags;
++    uint64_t done;
++};
++#define XEN_PFN_LOOKUP_IOC_TRANSLATE \
++    _IOWR('X', 0x01, struct xen_pfn_lookup_translate)
++
++/* Translates [host, host + npages pages) with /dev/xen_pfn_lookup. */
++static int xen_arm_pfnmap_to_mfns(uint8_t *host, uint64_t npages,
++                                  uint64_t *mfns)
++{
++    struct xen_pfn_lookup_translate req = {
++        .addr = (uintptr_t)host,
++        .npages = npages,
++        .pfns = (uintptr_t)mfns,
++    };
++    int fd = open("/dev/xen_pfn_lookup", O_RDWR | O_CLOEXEC);
++    int rc;
++
++    if (fd < 0) {
++        error_report("xen-arm: open /dev/xen_pfn_lookup: %s (is the "
++                     "xen_pfn_lookup module loaded?)", strerror(errno));
++        return -1;
++    }
++    rc = ioctl(fd, XEN_PFN_LOOKUP_IOC_TRANSLATE, &req);
++    close(fd);
++    if (rc != 0 || req.done != npages) {
++        error_report("xen-arm: xen_pfn_lookup of %p (%" PRIu64 " pages) "
++                     "failed after %" PRIu64 " pages: %s", host, npages,
++                     req.done, rc != 0 ? strerror(errno) : "short");
++        return -1;
++    }
++    return 0;
++}
++
++/* Faults in, locks and translates host pages to machine frames. */
++static int xen_arm_host_pages_to_mfns(uint8_t *host, uint64_t npages,
++                                      uint64_t *mfns)
++{
++    const size_t page_size = XC_PAGE_SIZE;
++    const size_t length = npages * page_size;
++    g_autofree uint64_t *entries = g_new(uint64_t, npages);
++    uint64_t i;
++    int fd;
++
++    /*
++     * Untouched anonymous pages are backed by the shared zero page until
++     * written. Populate them for writing without changing their contents.
++     */
++#ifdef MADV_POPULATE_WRITE
++    if (madvise(host, length, MADV_POPULATE_WRITE) != 0)
++#endif
++    {
++        /* PFN-mapped memory (e.g. GPU buffers) rejects the madvise. */
++        for (i = 0; i < npages; i++) {
++            volatile uint8_t *p = host + i * page_size;
++            *p = *p;
++        }
++    }
++
++    /* Keeps the pages from being swapped out. Doesn't stop migration. */
++    if (mlock(host, length) != 0) {
++        warn_report("xen-arm: mlock of %zu bytes of host memory failed: %s",
++                    length, strerror(errno));
++    }
++
++    fd = open("/proc/self/pagemap", O_RDONLY);
++    if (fd < 0) {
++        error_report("xen-arm: open /proc/self/pagemap: %s", strerror(errno));
++        return -1;
++    }
++    if (pread(fd, entries, npages * sizeof(uint64_t),
++              ((uintptr_t)host / page_size) * sizeof(uint64_t)) !=
++        (ssize_t)(npages * sizeof(uint64_t))) {
++        error_report("xen-arm: read /proc/self/pagemap: %s", strerror(errno));
++        close(fd);
++        return -1;
++    }
++    close(fd);
++
++    for (i = 0; i < npages; i++) {
++        const uint64_t present = 1ULL << 63;
++        const uint64_t pfn_mask = (1ULL << 55) - 1;
++
++        if (!(entries[i] & present) || !(entries[i] & pfn_mask)) {
++            /*
++             * A VM_PFNMAP mapping (e.g. a DRM GEM object) shows up as a hole
++             * (entry 0) even when resident. A present entry with PFN 0 means
++             * the process lacks CAP_SYS_ADMIN.
++             */
++            if (entries[i] == 0) {
++                return xen_arm_pfnmap_to_mfns(host, npages, mfns);
++            }
++            error_report("xen-arm: host page %p not resident (pagemap 0x%"
++                         PRIx64 ")", host + i * page_size, entries[i]);
++            return -1;
++        }
++        mfns[i] = entries[i] & pfn_mask;
++    }
++    return 0;
++}
++
++/*
++ * Calls the domctl for each run of contiguous machine frames. For an add,
++ * stops at the first failure; *done (if set) receives the number of leading
++ * pages that were mapped.
++ */
++static int xen_arm_map_runs(hwaddr gpa, uint64_t npages, const uint64_t *mfns,
++                            uint32_t op, uint64_t *done)
++{
++    uint64_t start = 0;
++    int ret = 0;
++
++    if (done) {
++        *done = 0;
++    }
++
++    while (start < npages) {
++        uint64_t run = 1;
++        int rc;
++
++        while (start + run < npages && mfns[start + run] == mfns[start] + run) {
++            run++;
++        }
++        rc = xc_domain_memory_mapping(xen_xc, xen_domid,
++                                      (gpa >> XC_PAGE_SHIFT) + start,
++                                      mfns[start], run, op);
++        if (rc < 0) {
++            error_report("xen-arm: memory_mapping(op %u, gfn 0x%" PRIx64
++                         ", mfn 0x%" PRIx64 ", nr %" PRIu64 ") failed: %s", op,
++                         (uint64_t)(gpa >> XC_PAGE_SHIFT) + start, mfns[start],
++                         run, strerror(errno));
++            if (op == DPCI_ADD_MAPPING_HWDOM_RAM) {
++                return rc;
++            }
++            ret = rc;
++        }
++        start += run;
++        if (done) {
++            *done = start;
++        }
++    }
++    return ret;
++}
++
++static void xen_arm_map_host_ram(MemoryRegionSection *section)
++{
++    hwaddr gpa = section->offset_within_address_space;
++    uint64_t size = int128_get64(section->size);
++    uint8_t *host = (uint8_t *)memory_region_get_ram_ptr(section->mr) +
++                    section->offset_within_region;
++    XenArmHostRamMapping *mapping;
++    uint64_t npages;
++    uint64_t mapped = 0;
++
++    if ((gpa | size | (uintptr_t)host) & (XC_PAGE_SIZE - 1)) {
++        warn_report("xen-arm: host RAM section %s at 0x%" HWADDR_PRIx
++                    " (0x%" PRIx64 " bytes) is not page aligned; leaving it "
++                    "emulated", memory_region_name(section->mr), gpa, size);
++        return;
++    }
++
++    npages = size >> XC_PAGE_SHIFT;
++    mapping = g_new0(XenArmHostRamMapping, 1);
++    mapping->gpa = gpa;
++    mapping->npages = npages;
++    mapping->mfns = g_new0(uint64_t, npages);
++
++    if (xen_arm_host_pages_to_mfns(host, npages, mapping->mfns) != 0 ||
++        xen_arm_map_runs(gpa, npages, mapping->mfns,
++                         DPCI_ADD_MAPPING_HWDOM_RAM, &mapped) != 0) {
++        warn_report("xen-arm: leaving host RAM section %s at 0x%" HWADDR_PRIx
++                    " (%" PRIu64 " pages, %" PRIu64 " mapped before the "
++                    "failure) emulated; paired/atomic guest accesses will "
++                    "fault", memory_region_name(section->mr), gpa, npages,
++                    mapped);
++        /*
++         * Undo only the leading runs that were mapped. The rest of mfns[] may
++         * never have been filled in (the pagemap lookup stops at the first
++         * non-resident page).
++         */
++        if (mapped) {
++            xen_arm_map_runs(gpa, mapped, mapping->mfns,
++                             DPCI_REMOVE_MAPPING_HWDOM_RAM, NULL);
++        }
++        munlock(host, size);
++        g_free(mapping->mfns);
++        g_free(mapping);
++        return;
++    }
++
++    QLIST_INSERT_HEAD(&xen_arm_host_ram_mappings, mapping, next);
++}
++
++static void xen_arm_unmap_host_ram(MemoryRegionSection *section)
++{
++    hwaddr gpa = section->offset_within_address_space;
++    XenArmHostRamMapping *mapping;
++
++    QLIST_FOREACH(mapping, &xen_arm_host_ram_mappings, next) {
++        if (mapping->gpa == gpa) {
++            break;
++        }
++    }
++    if (!mapping) {
++        return;
++    }
++
++    xen_arm_map_runs(mapping->gpa, mapping->npages, mapping->mfns,
++                     DPCI_REMOVE_MAPPING_HWDOM_RAM, NULL);
++    munlock((uint8_t *)memory_region_get_ram_ptr(section->mr) +
++                section->offset_within_region,
++            mapping->npages << XC_PAGE_SHIFT);
++    QLIST_REMOVE(mapping, next);
++    g_free(mapping->mfns);
++    g_free(mapping);
++}
+ 
+ void arch_handle_ioreq(XenIOState *state, ioreq_t *req)
+ {
+@@ -19,6 +292,14 @@ void arch_handle_ioreq(XenIOState *state, ioreq_t *req)
+ void arch_xen_set_memory(XenIOState *state, MemoryRegionSection *section,
+                          bool add)
+ {
++    if (!xen_arm_is_host_ram_section(section)) {
++        return;
++    }
++    if (add) {
++        xen_arm_map_host_ram(section);
++    } else {
++        xen_arm_unmap_host_ram(section);
++    }
+ }
+ 
+ void xen_hvm_modified_memory(ram_addr_t start, ram_addr_t length)

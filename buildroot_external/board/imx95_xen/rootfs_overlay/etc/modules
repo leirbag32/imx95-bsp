@@ -1,0 +1,6 @@
+# Kernel modules loaded at boot by /etc/init.d/S09modules, one per line.
+# GPU driver for Mesa Panfrost (Mali-G310)
+panthor
+moal mod_para=nxp/wifi_mod_para.conf
+# /dev/xen_pfn_lookup, used by QEMU to map panvk buffers into Xen guests
+xen_pfn_lookup

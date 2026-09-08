@@ -1,0 +1,5 @@
+source "$BR2_EXTERNAL_IMX95_CUSTOM_PATH/package/imx-xen/Config.in"
+source "$BR2_EXTERNAL_IMX95_CUSTOM_PATH/package/imx-qemu/Config.in"
+source "$BR2_EXTERNAL_IMX95_CUSTOM_PATH/package/imx-mwifiex/Config.in"
+source "$BR2_EXTERNAL_IMX95_CUSTOM_PATH/package/imx-bt-wifi-firmware/Config.in"
+source "$BR2_EXTERNAL_IMX95_CUSTOM_PATH/package/xen-pfn-lookup/Config.in"

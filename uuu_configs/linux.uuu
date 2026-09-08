@@ -1,0 +1,12 @@
+uuu_version 1.5.0
+
+FB: ucmd mmc dev ${emmc_dev}
+FB: ucmd setenv fastboot_buffer 0x93000000
+FB: download -f ../buildroot/output_imx95/build/linux-master/arch/arm64/boot/dts/freescale/imx95-15x15-frdm.dtb
+FB: ucmd setenv fastboot_buffer 0x9c000000
+FB: download -f ../buildroot/output_imx95/build/linux-master/arch/arm64/boot/Image
+FB: ucmd setenv bootargs "console=ttyLP0,115200 earlycon clk_ignore_unused root=/dev/mmcblk0p1 rootfstype=ext4 rootwait rw"
+FB: ucmd printenv bootargs
+FB: acmd booti 0x9c000000 - 0x93000000
+
+FB: done

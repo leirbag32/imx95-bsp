@@ -1,0 +1,12 @@
+#!/bin/sh
+#
+# Run by QEMU each time it creates a guest's tap device ($1), so it covers
+# every "xl create". Use it in the guest config with:
+#   '-netdev', 'tap,id=fxnet,ifname=fxtap0,script=/etc/qemu-ifup,downscript=no',
+#
+# QEMU removes the tap when it exits, which also removes it from the bridge.
+
+set -e
+
+ip link set "$1" master br0
+ip link set "$1" up

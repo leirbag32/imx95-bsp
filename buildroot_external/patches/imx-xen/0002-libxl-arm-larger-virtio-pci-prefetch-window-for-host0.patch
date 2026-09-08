@@ -1,0 +1,54 @@
+--- a/tools/libs/light/libxl_arm.c
++++ b/tools/libs/light/libxl_arm.c
+@@ -23,6 +23,20 @@
+ #define VIRTIO_PCI_HOST_MEM_SIZE            xen_mk_ullong(0x400000)
+ #define VIRTIO_PCI_HOST_PREFETCH_MEM_SIZE   xen_mk_ullong(0x400000)
+ #define VIRTIO_PCI_HOST_NUM_SPIS            4
++
++/*
++ * Local change: host #0 gets a dedicated, larger prefetchable window.
++ *
++ * The shared 32 MB prefetch window is split 8 ways (4 MB per host), which
++ * caps a virtio-gpu hostmem BAR at 4 MB, and 0x35800000 isn't aligned for
++ * BARs larger than 8 MB. Host #0 (the first backend domain, normally dom0) is
++ * placed in the unused [0x3a000000, 0x40000000) hole between GUEST_MAGIC and
++ * GUEST_RAM0 instead. Extended regions are only taken from RAM banks, so they
++ * can't overlap it. 64 MB-aligned, so BARs up to 64 MB fit naturally aligned.
++ * Hosts 1-7 keep their slice of GUEST_VIRTIO_PCI_PREFETCH_MEM_*.
++ */
++#define VIRTIO_PCI_HOST0_PREFETCH_MEM_ADDR  xen_mk_ullong(0x3c000000)
++#define VIRTIO_PCI_HOST0_PREFETCH_MEM_SIZE  xen_mk_ullong(0x04000000)
+ #define VIRTIO_PCI_MAX_HOSTS                8
+ 
+ static uint64_t alloc_virtio_mmio_base(libxl__gc *gc, uint64_t *virtio_mmio_base)
+@@ -100,6 +114,12 @@
+                  GUEST_VIRTIO_PCI_PREFETCH_MEM_SIZE / VIRTIO_PCI_HOST_PREFETCH_MEM_SIZE);
+     BUILD_BUG_ON(VIRTIO_PCI_MAX_HOSTS !=
+                  (GUEST_VIRTIO_PCI_SPI_LAST - GUEST_VIRTIO_PCI_SPI_FIRST) / VIRTIO_PCI_HOST_NUM_SPIS);
++    BUILD_BUG_ON(VIRTIO_PCI_HOST0_PREFETCH_MEM_ADDR <
++                 GUEST_MAGIC_BASE + GUEST_MAGIC_SIZE);
++    BUILD_BUG_ON(VIRTIO_PCI_HOST0_PREFETCH_MEM_ADDR +
++                 VIRTIO_PCI_HOST0_PREFETCH_MEM_SIZE > GUEST_RAM0_BASE);
++    BUILD_BUG_ON(VIRTIO_PCI_HOST0_PREFETCH_MEM_ADDR &
++                 (VIRTIO_PCI_HOST0_PREFETCH_MEM_SIZE - 1));
+ 
+     if (*num_hosts > VIRTIO_PCI_MAX_HOSTS)
+         return ERROR_INVAL;
+@@ -140,9 +160,14 @@
+     hosts[i].mem_base = GUEST_VIRTIO_PCI_MEM_ADDR +
+         i * VIRTIO_PCI_HOST_MEM_SIZE;
+     hosts[i].mem_size = VIRTIO_PCI_HOST_MEM_SIZE;
+-    hosts[i].prefetch_mem_base = GUEST_VIRTIO_PCI_PREFETCH_MEM_ADDR +
+-        i * VIRTIO_PCI_HOST_PREFETCH_MEM_SIZE;
+-    hosts[i].prefetch_mem_size = VIRTIO_PCI_HOST_PREFETCH_MEM_SIZE;
++    if (i == 0) {
++        hosts[i].prefetch_mem_base = VIRTIO_PCI_HOST0_PREFETCH_MEM_ADDR;
++        hosts[i].prefetch_mem_size = VIRTIO_PCI_HOST0_PREFETCH_MEM_SIZE;
++    } else {
++        hosts[i].prefetch_mem_base = GUEST_VIRTIO_PCI_PREFETCH_MEM_ADDR +
++            i * VIRTIO_PCI_HOST_PREFETCH_MEM_SIZE;
++        hosts[i].prefetch_mem_size = VIRTIO_PCI_HOST_PREFETCH_MEM_SIZE;
++    }
+     hosts[i].irq_first = GUEST_VIRTIO_PCI_SPI_FIRST +
+         i * VIRTIO_PCI_HOST_NUM_SPIS;
+     hosts[i].num_irqs = VIRTIO_PCI_HOST_NUM_SPIS;

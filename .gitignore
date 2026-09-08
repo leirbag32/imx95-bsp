@@ -1,0 +1,4 @@
+qnx/
+flash.bin
+u-boot.bin
+demos/threadx_hello/build/

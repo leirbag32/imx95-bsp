@@ -1,0 +1,10 @@
+uuu_version 1.5.0
+SDPS: boot -f ../flash.bin
+
+FB: ucmd setenv fastboot_dev mmc
+FB: ucmd setenv mmcdev ${emmc_dev}
+FB: ucmd mmc dev ${emmc_dev}
+FB: flash -raw2sparse rootfs ../buildroot/output_imx95/images/rootfs.ext4
+#FB: flash -raw2sparse rootfs ../buildroot/output/images/rootfs.ext4
+#FB: flash -raw2sparse data data.ext4
+FB: done

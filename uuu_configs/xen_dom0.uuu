@@ -1,0 +1,20 @@
+uuu_version 1.5.0
+FB: ucmd setenv fastboot_buffer 0x93800000
+FB: download -f buildroot/output/images/xen
+FB: ucmd mmc dev ${emmc_dev}
+FB: ucmd setenv fastboot_buffer 0x93000000
+FB: download -f buildroot/output/images/imx95-15x15-frdm.dtb
+FB: ucmd setenv fastboot_buffer 0x9c000000
+FB: download -f buildroot/output/images/Image
+FB: ucmd setenv dom0_kernel_size ${filesize}
+FB: ucmd fdt addr 0x93000000
+FB: ucmd fdt resize 4096
+FB: ucmd fdt set /chosen "#address-cells" <1>
+FB: ucmd fdt set /chosen "#size-cells" <1>
+FB: ucmd fdt set /chosen xen,xen-bootargs "console=dtuart dtuart=serial0 dom0_mem=4096M,max:4096M dom0_max_vcpus=2 bootscrub=0"
+FB: ucmd fdt mknode /chosen module@0
+FB: ucmd fdt set /chosen/module@0 compatible "multiboot,kernel" "multiboot,module"
+FB: ucmd fdt set /chosen/module@0 reg <0x9c000000 0x${dom0_kernel_size}>
+FB: ucmd fdt set /chosen/module@0 bootargs "console=hvc0 earlycon=xen clk_ignore_unused root=/dev/mmcblk0p1 rootfstype=ext4 rootwait rw"
+FB: ucmd fdt print /chosen
+FB: acmd booti 0x93800000 - 0x93000000

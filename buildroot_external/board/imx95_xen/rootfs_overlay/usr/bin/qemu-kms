@@ -1,0 +1,6 @@
+#!/bin/sh
+# QEMU device model for Xen guests, rendering directly to KMS/DRM
+# (no X11/Wayland). Use it in the guest config with:
+#   device_model_override = "/usr/bin/qemu-kms"
+export SDL_VIDEODRIVER=kmsdrm
+exec /usr/bin/qemu-system-aarch64 "$@"

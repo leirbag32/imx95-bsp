@@ -1,0 +1,12 @@
+config BR2_PACKAGE_XEN_PFN_LOOKUP
+	bool "xen-pfn-lookup"
+	depends on BR2_LINUX_KERNEL
+	help
+	  Kernel module providing /dev/xen_pfn_lookup, which translates
+	  the calling process's own VM_PFNMAP/VM_IO mappings to page
+	  frame numbers. The patched QEMU uses it to map virtio-gpu
+	  hostmem blobs backed by DRM GEM objects (panvk/panthor) into
+	  a Xen guest, because /proc/self/pagemap can't see them.
+
+comment "xen-pfn-lookup needs a Linux kernel to be built"
+	depends on !BR2_LINUX_KERNEL

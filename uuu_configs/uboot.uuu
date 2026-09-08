@@ -1,0 +1,11 @@
+uuu_version 1.4.193
+
+# Stage 1: Boot ROM loads the first container (ELE, OEI, SM, SPL)
+SDPS: boot -f ../flash.bin
+
+# Stage 2: SPL comes up as an SDP device and loads the rest (ATF + U-Boot)
+SDPV: delay 1000
+SDPV: write -f ../flash.bin -skipspl
+SDPV: jump
+
+FB: done

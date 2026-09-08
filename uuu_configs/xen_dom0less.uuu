@@ -1,0 +1,32 @@
+uuu_version 1.5.0
+FB: ucmd setenv fastboot_buffer 0x93800000
+FB: download -f xen
+FB: ucmd setenv fastboot_buffer 0x93000000
+FB: download -f imx95-15x15-frdm.dtb
+FB: ucmd setenv fastboot_buffer 0x9c000000
+FB: download -f Image
+FB: ucmd setenv domu_kernel_size ${filesize}
+FB: ucmd setenv fastboot_buffer 0xb0000000
+FB: download -f rootfs.cpio.gz
+FB: ucmd setenv domu_rd_size ${filesize}
+FB: ucmd fdt addr 0x93000000
+FB: ucmd fdt resize 4096
+FB: ucmd fdt set /chosen "#address-cells" <1>
+FB: ucmd fdt set /chosen "#size-cells" <1>
+FB: ucmd fdt set /chosen xen,xen-bootargs "console=dtuart dtuart=serial0 bootscrub=0"
+FB: ucmd fdt mknode /chosen domU1
+FB: ucmd fdt set /chosen/domU1 compatible "xen,domain"
+FB: ucmd fdt set /chosen/domU1 "#address-cells" <1>
+FB: ucmd fdt set /chosen/domU1 "#size-cells" <1>
+FB: ucmd fdt set /chosen/domU1 memory <0 0x80000>
+FB: ucmd fdt set /chosen/domU1 cpus <2>
+FB: ucmd fdt set /chosen/domU1 vpl011
+FB: ucmd fdt mknode /chosen/domU1 module@0
+FB: ucmd fdt set /chosen/domU1/module@0 compatible "multiboot,kernel" "multiboot,module"
+FB: ucmd fdt set /chosen/domU1/module@0 reg <0x9c000000 0x${domu_kernel_size}>
+FB: ucmd fdt set /chosen/domU1/module@0 bootargs "console=ttyAMA0 rdinit=/init"
+FB: ucmd fdt mknode /chosen/domU1 module@1
+FB: ucmd fdt set /chosen/domU1/module@1 compatible "multiboot,ramdisk" "multiboot,module"
+FB: ucmd fdt set /chosen/domU1/module@1 reg <0xb0000000 0x${domu_rd_size}>
+FB: ucmd fdt print /chosen
+FB: acmd booti 0x93800000 - 0x93000000

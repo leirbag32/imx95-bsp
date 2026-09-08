@@ -1,0 +1,7 @@
+uuu_version 1.5.0
+FB: ucmd mmc dev ${emmc_dev}
+FB: ucmd setenv fastboot_buffer 0xd0000000
+FB: download -f /home/user/zephyrproject/zephyr/build/zephyr/zephyr.bin
+FB: ucmd dcache flush
+FB: ucmd icache flush
+FB: acmd go 0xd0000000

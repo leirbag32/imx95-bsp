@@ -1,0 +1,28 @@
+#!/bin/sh
+#
+# Load the kernel modules listed in /etc/modules.
+#
+
+case "$1" in
+	start)
+		[ -f /etc/modules ] || exit 0
+		grep -v -e '^#' -e '^[[:space:]]*$' /etc/modules | \
+		while read -r mod args; do
+			printf "Loading module %s: " "$mod"
+			# shellcheck disable=SC2086 # args are split on purpose
+			if modprobe "$mod" $args; then
+				echo "OK"
+			else
+				echo "FAIL"
+			fi
+		done
+		;;
+	stop|restart|reload)
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart|reload}"
+		exit 1
+		;;
+esac
+
+exit 0

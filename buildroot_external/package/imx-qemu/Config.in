@@ -1,0 +1,69 @@
+config BR2_PACKAGE_IMX_QEMU
+	bool "imx-qemu"
+	depends on BR2_aarch64
+	depends on BR2_PACKAGE_IMX_XEN_TOOLS
+	depends on !BR2_PACKAGE_QEMU
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_8
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_USE_WCHAR # gettext
+	depends on BR2_USE_MMU # fork()
+	depends on !BR2_STATIC_LIBS # dtc
+	select BR2_PACKAGE_DTC
+	select BR2_PACKAGE_LIBGLIB2
+	select BR2_PACKAGE_PIXMAN
+	select BR2_PACKAGE_ZLIB
+	help
+	  QEMU from the NXP i.MX QEMU tree (LF6.18.20_2.0.0 release),
+	  built as the device model for the imx-xen package:
+	  qemu-system-aarch64 ("xenpvh" machine, virtio-pci) and
+	  qemu-system-i386 ("xenpv" machine, Dom0 backends).
+
+	  https://github.com/nxp-imx/imx-qemu
+
+if BR2_PACKAGE_IMX_QEMU
+
+config BR2_PACKAGE_IMX_QEMU_SDL
+	bool "Enable SDL frontend"
+	select BR2_PACKAGE_SDL2
+	help
+	  SDL display frontend. With SDL2's KMS/DRM video driver, the
+	  guest display is shown directly on the board's screen.
+
+config BR2_PACKAGE_IMX_QEMU_OPENGL
+	bool "Enable OpenGL"
+	depends on BR2_PACKAGE_HAS_LIBEGL || BR2_PACKAGE_HAS_LIBGL
+	select BR2_PACKAGE_LIBEPOXY
+	help
+	  OpenGL accelerated display frontend (-display sdl,gl=es).
+
+comment "OpenGL support needs an OpenGL and/or OpenGL EGL backend"
+	depends on !(BR2_PACKAGE_HAS_LIBEGL || BR2_PACKAGE_HAS_LIBGL)
+
+config BR2_PACKAGE_IMX_QEMU_VIRGLRENDERER
+	bool "Enable virglrenderer"
+	depends on BR2_PACKAGE_HAS_LIBEGL || BR2_PACKAGE_HAS_LIBGL
+	select BR2_PACKAGE_IMX_QEMU_OPENGL
+	select BR2_PACKAGE_VIRGLRENDERER
+	help
+	  3D accelerated virtio-gpu (-device virtio-gpu-gl).
+
+config BR2_PACKAGE_IMX_QEMU_TOOLS
+	bool "Enable tools"
+	help
+	  Build qemu-img, qemu-io, qemu-nbd and the vhost-user
+	  backends (e.g. vhost-user-video).
+
+endif
+
+comment "imx-qemu needs the imx-xen tools"
+	depends on BR2_aarch64
+	depends on !BR2_PACKAGE_IMX_XEN_TOOLS
+
+comment "imx-qemu conflicts with the qemu package"
+	depends on BR2_aarch64
+	depends on BR2_PACKAGE_QEMU
+
+comment "imx-qemu needs a toolchain w/ wchar, threads, dynamic library, gcc >= 8"
+	depends on BR2_aarch64
+	depends on !BR2_TOOLCHAIN_HAS_THREADS || !BR2_USE_WCHAR || \
+		BR2_STATIC_LIBS || !BR2_TOOLCHAIN_GCC_AT_LEAST_8
