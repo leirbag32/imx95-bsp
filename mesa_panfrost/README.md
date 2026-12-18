@@ -1,5 +1,5 @@
 ```
-export BR=$HOME/projects/imx95-bsp/buildroot/output
+export BR=$HOME/projects/imx95-bsp/buildroot/output_imx95/
 
 sudo apt build-dep -y mesa
 sudo apt install -y git curl rsync
