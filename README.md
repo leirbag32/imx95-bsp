@@ -14,7 +14,7 @@ See [buildroot_external/README.md](buildroot_external/README.md)
 
 # Mesa Panfrost (Open-source Vulkan GPU driver)
 
-See [mesa_panfrost/README.md](mesa/README.md)
+See [mesa_panfrost/README.md](mesa_panfrost/README.md)
 
 # Android
 
